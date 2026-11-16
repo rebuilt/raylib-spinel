@@ -11,13 +11,13 @@
 # before requiring raylib-spinel, start a file watcher that loads changed
 # game files and signals the main loop to reinitialize.
 if $live_reload_game_lib
-  require "listen"
-  require "debug"
+  require 'listen'
+  require 'debug'
 
   $reload_requested = false
   $reload_mutex = Mutex.new
 
-  listener = Listen.to($live_reload_game_lib) do |modified, added, removed|
+  listener = Listen.to($live_reload_game_lib) do |modified, added, _removed|
     (modified + added).each do |file|
       next unless $live_reload_game_modules.key?(file)
 
@@ -29,8 +29,8 @@ if $live_reload_game_lib
           $reload_requested = true
         end
         puts "[live-reload] reloaded #{mod_name} from #{File.basename(file)}"
-      rescue => e
-        $stderr.puts "[live-reload] error reloading #{file}: #{e}"
+      rescue StandardError => e
+        warn "[live-reload] error reloading #{file}: #{e}"
       end
     end
   end
@@ -44,33 +44,32 @@ module Raylib
   # named "raylib" (if installed) instead of this gem, whose only entry point
   # is also lib/raylib.rb. Requiring by full path sidesteps gem-name resolution
   # so `ruby --yjit main.rb` works without bundle exec.
-  raylib_bindings_root = Gem::Specification.find_by_name("raylib-bindings").full_gem_path
-  require File.join(raylib_bindings_root, "lib", "raylib")
+  raylib_bindings_root = Gem::Specification.find_by_name('raylib-bindings').full_gem_path
+  require File.join(raylib_bindings_root, 'lib', 'raylib')
 
-  shared_lib_path = raylib_bindings_root + "/lib/"
+  shared_lib_path = raylib_bindings_root + '/lib/'
 
   case RUBY_PLATFORM
   when /mswin|msys|mingw|cygwin/
-    Raylib.load_lib(shared_lib_path + "libraylib.dll",
-      raygui_libpath: shared_lib_path + "raygui.dll",
-      physac_libpath: shared_lib_path + "physac.dll",
-      method_naming: :original)
+    Raylib.load_lib(shared_lib_path + 'libraylib.dll',
+                    raygui_libpath: shared_lib_path + 'raygui.dll',
+                    physac_libpath: shared_lib_path + 'physac.dll',
+                    method_naming: :original)
   when /darwin/
-    arch = RUBY_PLATFORM.split("-")[0]
+    arch = RUBY_PLATFORM.split('-')[0]
     Raylib.load_lib(shared_lib_path + "libraylib.#{arch}.dylib",
-      raygui_libpath: shared_lib_path + "raygui.#{arch}.dylib",
-      physac_libpath: shared_lib_path + "physac.#{arch}.dylib",
-      method_naming: :original)
+                    raygui_libpath: shared_lib_path + "raygui.#{arch}.dylib",
+                    physac_libpath: shared_lib_path + "physac.#{arch}.dylib",
+                    method_naming: :original)
   when /linux/
-    arch = RUBY_PLATFORM.split("-")[0]
+    arch = RUBY_PLATFORM.split('-')[0]
     Raylib.load_lib(shared_lib_path + "libraylib.#{arch}.so",
-      raygui_libpath: shared_lib_path + "raygui.#{arch}.so",
-      physac_libpath: shared_lib_path + "physac.#{arch}.so",
-      method_naming: :original)
+                    raygui_libpath: shared_lib_path + "raygui.#{arch}.so",
+                    physac_libpath: shared_lib_path + "physac.#{arch}.so",
+                    method_naming: :original)
   else
     raise "Unknown OS: #{RUBY_PLATFORM}"
   end
-
 
   # ---- DrawTextInt (custom — adapter has rl_DrawTextInt, gem doesn't) ----
   def self.DrawTextInt(prefix, value, x, y, size, color)
@@ -103,12 +102,18 @@ module Raylib
   # write files.path(i) on both engines.
   class FilePathList
     def path(index)
-      return "" if index < 0 || index >= count
+      return '' if index < 0 || index >= count
 
       ptr = paths.get_pointer(index * FFI.type_size(:pointer))
-      return "" if ptr.null?
+      return '' if ptr.null?
 
       ptr.read_string
+    end
+  end
+
+  class ModelAnimations
+    def cleanup
+      Raylib.UnloadModelAnimations(@anim_ptrs, @anims.length)
     end
   end
 
@@ -118,7 +123,7 @@ module Raylib
   # shim. Accept the Camera object (an FFI::Struct / Camera3D) here and hand
   # FFI its pointer so game code is identical on both backends.
   class << self
-    alias_method :__binding_UpdateCamera, :UpdateCamera
+    alias __binding_UpdateCamera UpdateCamera
     def UpdateCamera(camera, mode)
       __binding_UpdateCamera(camera.pointer, mode)
     end
@@ -191,10 +196,22 @@ module Raylib
 
   def self.Matrix(values)
     Matrix.allocate.tap do |m|
-      m.m0 = values[0]; m.m4 = values[1]; m.m8 = values[2]; m.m12 = values[3]
-      m.m1 = values[4]; m.m5 = values[5]; m.m9 = values[6]; m.m13 = values[7]
-      m.m2 = values[8]; m.m6 = values[9]; m.m10 = values[10]; m.m14 = values[11]
-      m.m3 = values[12]; m.m7 = values[13]; m.m11 = values[14]; m.m15 = values[15]
+      m.m0 = values[0]
+      m.m4 = values[1]
+      m.m8 = values[2]
+      m.m12 = values[3]
+      m.m1 = values[4]
+      m.m5 = values[5]
+      m.m9 = values[6]
+      m.m13 = values[7]
+      m.m2 = values[8]
+      m.m6 = values[9]
+      m.m10 = values[10]
+      m.m14 = values[11]
+      m.m3 = values[12]
+      m.m7 = values[13]
+      m.m11 = values[14]
+      m.m15 = values[15]
     end
   end
 
@@ -383,12 +400,13 @@ module Raylib
   class << self
     Raylib.singleton_methods.each do |m|
       s = m.to_s.gsub(/([A-Z]+)([A-Z0-9][a-z])/, '\1_\2')
-                .gsub(/([a-z\d])([A-Z0-9])/, '\1_\2')
-                .downcase
+           .gsub(/([a-z\d])([A-Z0-9])/, '\1_\2')
+           .downcase
       s = s.gsub('vector_3', 'vector3_') if s.include?('vector_3')
       s = s.gsub('vector_2', 'vector2_') if s.include?('vector_2')
       s = s.chop if s.end_with?('_')
       next if s == m.to_s || Raylib.respond_to?(s)
+
       alias_method s, m
       # The gem's snake mode attaches names as module *and* instance methods
       # (attach_function + module_function); mirror that so `include Raylib` +
