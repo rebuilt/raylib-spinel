@@ -114,7 +114,7 @@ rl_Color *rl_Color_new0(sp_int cls_id) {
   return self;
 }
 
-Color *rl_Color_view(sp_int cls_id, void *p, sp_RbVal owner) {
+rl_Color *rl_Color_view(sp_int cls_id, void *p, sp_RbVal owner) {
   rl_Color *self = (rl_Color *)sp_gc_alloc(sizeof(rl_Color), NULL, rl_Color_scan);
   self->cls_id = cls_id;
   self->p = NULL;
@@ -348,7 +348,7 @@ rl_Vector3 *rl_Vector3_new(sp_int cls_id, double x, double y, double z) {
   return self;
 }
 
-Vector3 *rl_Vector3_view(sp_int cls_id, void *p, sp_RbVal owner) {
+rl_Vector3 *rl_Vector3_view(sp_int cls_id, void *p, sp_RbVal owner) {
   rl_Vector3 *self = (rl_Vector3 *)sp_gc_alloc(sizeof(rl_Vector3), NULL, rl_Vector3_scan);
   self->cls_id = cls_id;
   self->p = NULL;
@@ -470,7 +470,7 @@ rl_Vector4 *rl_Vector4_new(sp_int cls_id) {
   return self;
 }
 
-Vector4 *rl_Vector4_view(sp_int cls_id, void *p, sp_RbVal owner) {
+rl_Vector4 *rl_Vector4_view(sp_int cls_id, void *p, sp_RbVal owner) {
   rl_Vector4 *self = (rl_Vector4 *)sp_gc_alloc(sizeof(rl_Vector4), NULL, rl_Vector4_scan);
   self->cls_id = cls_id;
   self->p = NULL;
@@ -525,7 +525,7 @@ rl_Rectangle *rl_Rectangle_new(sp_int cls_id) {
   return self;
 }
 
-Rectangle *rl_Rectangle_view(sp_int cls_id, void *p, sp_RbVal owner) {
+rl_Rectangle *rl_Rectangle_view(sp_int cls_id, void *p, sp_RbVal owner) {
   rl_Rectangle *self = (rl_Rectangle *)sp_gc_alloc(sizeof(rl_Rectangle), NULL, rl_Rectangle_scan);
   self->cls_id = cls_id;
   self->p = NULL;
@@ -650,7 +650,7 @@ rl_Transform *rl_Transform_new(sp_int cls_id) {
   return self;
 }
 
-Transform *rl_Transform_view(sp_int cls_id, void *p, sp_RbVal owner) {
+rl_Transform *rl_Transform_view(sp_int cls_id, void *p, sp_RbVal owner) {
   rl_Transform *self = (rl_Transform *)sp_gc_alloc(sizeof(rl_Transform), NULL, rl_Transform_scan);
   self->cls_id = cls_id;
   self->p = NULL;
@@ -985,7 +985,7 @@ rl_AutomationEvent *rl_AutomationEvent_new(sp_int cls_id) {
   return self;
 }
 
-AutomationEvent *rl_AutomationEvent_view(sp_int cls_id, void *p, sp_RbVal owner) {
+rl_AutomationEvent *rl_AutomationEvent_view(sp_int cls_id, void *p, sp_RbVal owner) {
   rl_AutomationEvent *self = (rl_AutomationEvent *)sp_gc_alloc(sizeof(rl_AutomationEvent), NULL, rl_AutomationEvent_scan);
   self->cls_id = cls_id;
   self->p = (AutomationEvent *)p;
@@ -1025,7 +1025,7 @@ rl_AutomationEventList *rl_AutomationEventList_new(sp_int cls_id) {
   return self;
 }
 
-AutomationEventList *rl_AutomationEventList_view(sp_int cls_id, void *p, sp_RbVal owner) {
+rl_AutomationEventList *rl_AutomationEventList_view(sp_int cls_id, void *p, sp_RbVal owner) {
   rl_AutomationEventList *self = (rl_AutomationEventList *)sp_gc_alloc(sizeof(rl_AutomationEventList), NULL, rl_AutomationEventList_scan);
   self->cls_id = cls_id;
   self->p = (AutomationEventList *)p;
@@ -1060,7 +1060,7 @@ rl_Vector2 *rl_Vector2_new(sp_int cls_id) {
   return self;
 }
 
-Vector2 *rl_Vector2_view(sp_int cls_id, void *p, sp_RbVal owner) {
+rl_Vector2 *rl_Vector2_view(sp_int cls_id, void *p, sp_RbVal owner) {
   rl_Vector2 *self = (rl_Vector2 *)sp_gc_alloc(sizeof(rl_Vector2), NULL, rl_Vector2_scan);
   self->cls_id = cls_id;
   self->p = NULL;
@@ -1361,6 +1361,15 @@ void rl_DrawTriangleLines(void * v1, void * v2, void * v3, void * color) {
  * copy earlier on that path wins). Declare them weak and fall back to thick
  * strokes built from primitives that exist in every raylib, so the binary runs
  * against whatever 6.x shared object is loaded. */
+/* Declare them ourselves: a pre-6.1 header does not, and GCC 14+ makes an
+ * implicit function declaration an error, so the shims below would not even
+ * compile against such a header (the weak fallback is meant to cover exactly
+ * that case at run time). */
+extern void DrawTriangleLinesEx(Vector2 v1, Vector2 v2, Vector2 v3, float thick, Color color);
+extern void DrawCircleSectorLinesEx(Vector2 center, float radius, float startAngle, float endAngle, int segments, float thick, Color color);
+extern void DrawRingLinesEx(Vector2 center, float innerRadius, float outerRadius, float startAngle, float endAngle, int segments, float thick, Color color);
+extern void DrawEllipseLinesEx(Vector2 center, float radiusH, float radiusV, float thick, Color color);
+extern RenderTexture2D LoadRenderTextureEx(int width, int height, int format);
 #pragma weak DrawTriangleLinesEx
 #pragma weak DrawCircleSectorLinesEx
 #pragma weak DrawRingLinesEx
@@ -3549,7 +3558,7 @@ rl_Vector4 *rl_Vector4_view_addr(sp_int cls_id, sp_RbVal addr) {
 /* Rectangle view from an address Integer (the gem idiom
  * `Rectangle.new(font.recs + i * Rectangle.size)`; the argument is a
  * boxed Integer because Spinel boxes poly arithmetic). */
-Rectangle *rl_Rectangle_view_addr(sp_int cls_id, sp_RbVal addr) {
+rl_Rectangle *rl_Rectangle_view_addr(sp_int cls_id, sp_RbVal addr) {
   Rectangle *payload = (Rectangle *)(intptr_t)(addr.tag == SP_TAG_INT ? addr.v.i : 0);
   rl_Rectangle *s = (rl_Rectangle *)sp_gc_alloc(sizeof(rl_Rectangle), NULL, rl_Rectangle_scan);
   s->cls_id = cls_id;
