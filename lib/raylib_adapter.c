@@ -1158,6 +1158,10 @@ int rl_GetShaderLocationAttrib(void * shader, const char * attribName) {
 void rl_SetShaderValue(void * shader, int locIndex, void * value, int uniformType) {
   SetShaderValue(*RL_SHDR(shader), locIndex, value, uniformType);
 }
+/** SetShaderValueStr(params: void * shader, int locIndex, const char * value, int uniformType -> void) */
+void rl_SetShaderValueStr(void * shader, int locIndex, const char * value, int uniformType) {
+  SetShaderValue(*RL_SHDR(shader), locIndex, value, uniformType);
+}
 /** SetShaderValueV(params: void * shader, int locIndex, void * value, int uniformType, int count -> void) */
 void rl_SetShaderValueV(void * shader, int locIndex, void * value, int uniformType, int count) {
   SetShaderValueV(*RL_SHDR(shader), locIndex, value, uniformType, count);

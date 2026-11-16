@@ -123,6 +123,7 @@ module Raylib
   ffi_func :rl_GetShaderLocation, [:ptr, :str], :int
   ffi_func :rl_GetShaderLocationAttrib, [:ptr, :str], :int
   ffi_func :rl_SetShaderValue, [:ptr, :int, :ptr, :int], :void
+  ffi_func :rl_SetShaderValueStr, [:ptr, :int, :str, :int], :void
   ffi_func :rl_SetShaderValueV, [:ptr, :int, :ptr, :int, :int], :void
   ffi_func :rl_SetShaderValueMatrix, [:ptr, :int, :ptr], :void
   ffi_func :rl_SetShaderValueTexture, [:ptr, :int, :ptr], :void
@@ -1560,9 +1561,21 @@ module Raylib
       Raylib.rl_GetShaderLocationAttrib(shader, attribName)
     end
     def self.SetShaderValue(shader, locIndex, value, uniformType)
-      Raylib.rl_SetShaderValue(shader, (locIndex || 0).to_i, Raylib.ptr_addr(value),
-
-                               (uniformType || 0).to_i)
+      # A packed String is the gem's spelling for the uniform bytes
+      # (`SetShaderValue(s, loc, [x, y].pack("f2"), SHADER_UNIFORM_VEC2)`).
+      # `ptr_addr` cannot carry it: a dynamically built String boxes as a
+      # STRBUF handle, and a `:ptr` slot reads the box's payload -- the
+      # sp_String header -- so raylib saw a pointer to the handle instead of
+      # the bytes and every uniform became garbage (ShadersRaymarching and
+      # ShadersBasicLighting both rendered nonsense). The `:str` shim hands
+      # over the characters; pointer-shaped values keep the address path.
+      loc = (locIndex || 0).to_i
+      type = (uniformType || 0).to_i
+      if value.is_a?(String)
+        Raylib.rl_SetShaderValueStr(shader, loc, value, type)
+      else
+        Raylib.rl_SetShaderValue(shader, loc, Raylib.ptr_addr(value), type)
+      end
     end
     def self.SetShaderValueV(shader, locIndex, value, uniformType, count)
       Raylib.rl_SetShaderValueV(shader, locIndex, value, uniformType, count)
