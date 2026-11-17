@@ -364,6 +364,14 @@ module Raylib
   # struct keeps the skeleton under Model[:skeleton] -- so those three are
   # overridden here with the layout the gem actually binds.
   class Model
+    # The Spinel views answer #pointer with themselves (a :ptr slot hands C
+    # their struct address; see raylib_handles.rb). Mirror that: a scene that
+    # keeps `native = model.pointer` and then reads fields off the native
+    # surface would otherwise get FFI's raw MemoryPointer here, which has no
+    # field accessors. Passing the struct where a pointer is wanted still works
+    # (FFI converts it), so the change is compatible.
+    def pointer = self
+
     def mesh(index = 0)
       Mesh.new(self[:meshes] + index * FFI::NativeType::POINTER.size)
     end
@@ -376,6 +384,24 @@ module Raylib
       self[:skeleton][:boneCount]
     end
 
+    # The Spinel Model view keeps a synthetic boneCount (the adapter reads it
+    # out of the embedded skeleton), because raylib moved the field there in
+    # 5.0 while scenes/gem code still spell it on the model. Mirror it, field
+    # index included (:boneCount is not a layout member here).
+    def boneCount = self[:skeleton][:boneCount]
+
+    def boneCount=(v)
+      self[:skeleton][:boneCount] = v
+    end
+
+    def [](key)
+      key == :boneCount ? boneCount : super
+    end
+
+    def []=(key, value)
+      key == :boneCount ? self.boneCount = value : super
+    end
+
     def bone_info(index)
       BoneInfo.new(self[:skeleton][:bones] + index * BoneInfo.size)
     end
@@ -383,6 +409,128 @@ module Raylib
     def bind_pose_transform(index)
       Transform.new(self[:skeleton][:bindPose] + index * Transform.size)
     end
+  end
+
+  # gem helper name the Spinel ModelSkeleton view also answers
+  class ModelSkeleton
+    def bone_count = boneCount
+  end
+
+  # ---- INLINE struct-array writers (mirror of the Spinel boxed-pointer writers) ----
+  # The gem's FFI structs cannot assign an INLINE array member at all: its
+  # generated writers (`def projection=(v) self[:projection] = v end`) end in
+  # FFI::StructLayout::Array#put, which raises
+  #   NotImplementedError: cannot set array field
+  # (measured on raylib-bindings 0.8.4). The Spinel adapter implements the same
+  # writers as a memcpy from the boxed pointer (rl_VrStereoConfig_set_projection
+  # & co in raylib_adapter.c), so a scene that installs a block of matrices,
+  # floats or ints keeps one spelling on both engines. Mirror that here: copy
+  # byte_size bytes from the source pointer into the field's inline storage.
+  # Element-index writes (`device.lensDistortionValues[0] = 0.22`) need none of
+  # this -- they work through the gem's InlineArray already (core_vr_simulator).
+  module InlineArrayWriter
+    private
+
+    # `source` is whatever a pointer-typed value arrives as: the gem's
+    # MemAlloc returns FFI::Pointer, an FFI::MemoryPointer is one too, and a
+    # bare address (Integer) is accepted like the adapter's rl_p_unbox does.
+    # The gem's own InlineArray (the field read back) answers to_ptr, which is
+    # what `field = field` hands over.
+    def write_inline_array(field, source, byte_size)
+      src = case source
+            when FFI::Pointer then source
+            when Integer then FFI::Pointer.new(source)
+            else source.to_ptr
+            end
+      (pointer + self.class.offset_of(field)).put_bytes(0, src.read_bytes(byte_size))
+    end
+
+    # The adapter's char-array writers are snprintf(field, sizeof field, "%s"):
+    # copy at most byte_size-1 bytes and NUL-terminate.
+    def write_inline_string(field, value, byte_size)
+      raw = value.to_s.b
+      raw = raw.byteslice(0, byte_size - 1) if raw.bytesize >= byte_size
+      padded = raw + ("\0" * (byte_size - raw.bytesize))
+      (pointer + self.class.offset_of(field)).put_bytes(0, padded)
+    end
+  end
+
+  class VrStereoConfig
+    include InlineArrayWriter
+
+    def projection=(v) write_inline_array(:projection, v, Matrix.size * 2) end
+
+    def viewOffset=(v) write_inline_array(:viewOffset, v, Matrix.size * 2) end
+
+    def leftLensCenter=(v) write_inline_array(:leftLensCenter, v, 2 * FFI.type_size(:float)) end
+
+    def rightLensCenter=(v) write_inline_array(:rightLensCenter, v, 2 * FFI.type_size(:float)) end
+
+    def leftScreenCenter=(v) write_inline_array(:leftScreenCenter, v, 2 * FFI.type_size(:float)) end
+
+    def rightScreenCenter=(v)
+      write_inline_array(:rightScreenCenter, v, 2 * FFI.type_size(:float))
+    end
+
+    def scale=(v) write_inline_array(:scale, v, 2 * FFI.type_size(:float)) end
+
+    def scaleIn=(v) write_inline_array(:scaleIn, v, 2 * FFI.type_size(:float)) end
+  end
+
+  class VrDeviceInfo
+    include InlineArrayWriter
+
+    def lensDistortionValues=(v)
+      write_inline_array(:lensDistortionValues, v, 4 * FFI.type_size(:float))
+    end
+
+    def chromaAbCorrection=(v)
+      write_inline_array(:chromaAbCorrection, v, 4 * FFI.type_size(:float))
+    end
+  end
+
+  class AutomationEvent
+    include InlineArrayWriter
+
+    def params=(v) write_inline_array(:params, v, 4 * FFI.type_size(:int)) end
+  end
+
+  class Material
+    include InlineArrayWriter
+
+    def params=(v) write_inline_array(:params, v, 4 * FFI.type_size(:float)) end
+  end
+
+  class MaterialMap
+    # Spinel's MaterialMap.new(address, owner) wraps raylib memory
+    # (native_new [:any, :any] -> rl_MaterialMap_view_any). FFI's Struct#new
+    # only takes an FFI::Pointer -- an Integer is read as an anonymous layout
+    # spec, which is the "unable to resolve type ''" TypeError -- and the owner
+    # is a Spinel lifetime hint with no FFI equivalent (the view points into
+    # the Material's own map array, which the caller keeps alive). Accept both
+    # shapes, so `MaterialMap.new(map_ptr.address, material)` is portable.
+    class << self
+      alias __binding_new new
+
+      def new(*args)
+        return __binding_new(*args) unless args.length == 2
+
+        address = args[0]
+        __binding_new(address.is_a?(FFI::Pointer) ? address : FFI::Pointer.new(address))
+      end
+    end
+  end
+
+  class BoneInfo
+    include InlineArrayWriter
+
+    def name=(v) write_inline_string(:name, v, 32) end
+  end
+
+  class ModelAnimation
+    include InlineArrayWriter
+
+    def name=(v) write_inline_string(:name, v, 32) end
   end
 
   # ---- Rectangle factory (mirror of the Spinel-side helper) ----
