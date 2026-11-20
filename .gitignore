@@ -7,3 +7,4 @@ build/
 # cache (~/.cache/spin/native). They must never ship in the gem.
 lib/*.o
 *.gem
+AGENTS.md
