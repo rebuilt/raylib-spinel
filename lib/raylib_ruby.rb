@@ -541,6 +541,39 @@ module Raylib
     Rectangle.create(x, y, width, height)
   end
 
+  # ---- shader uniform writers (twins of the Spinel rl_SetShaderValue* shims) ----
+  # AOT declares these over raylib_adapter.c with plain float arguments
+  # (raylib_ffi.rb); the gem only binds SetShaderValue(shader, loc, void*, type),
+  # so pack the values into one scratch buffer and hand FFI the pointer. Scene
+  # code sees the same 4/5/6/7-argument shapes on both engines.
+  SHADER_VALUE_BUF = FFI::MemoryPointer.new(:float, 4)
+
+  def self.rl_SetShaderValueFloat(shader, loc, value, type)
+    SHADER_VALUE_BUF.put_float32(0, value.to_f)
+    SetShaderValue(shader, loc, SHADER_VALUE_BUF, type)
+  end
+
+  def self.rl_SetShaderValueVec2(shader, loc, x, y, type)
+    SHADER_VALUE_BUF.put_float32(0, x.to_f)
+    SHADER_VALUE_BUF.put_float32(4, y.to_f)
+    SetShaderValue(shader, loc, SHADER_VALUE_BUF, type)
+  end
+
+  def self.rl_SetShaderValueVec3(shader, loc, x, y, z, type)
+    SHADER_VALUE_BUF.put_float32(0, x.to_f)
+    SHADER_VALUE_BUF.put_float32(4, y.to_f)
+    SHADER_VALUE_BUF.put_float32(8, z.to_f)
+    SetShaderValue(shader, loc, SHADER_VALUE_BUF, type)
+  end
+
+  def self.rl_SetShaderValueVec4(shader, loc, x, y, z, w, type)
+    SHADER_VALUE_BUF.put_float32(0, x.to_f)
+    SHADER_VALUE_BUF.put_float32(4, y.to_f)
+    SHADER_VALUE_BUF.put_float32(8, z.to_f)
+    SHADER_VALUE_BUF.put_float32(12, w.to_f)
+    SetShaderValue(shader, loc, SHADER_VALUE_BUF, type)
+  end
+
   # ---- snake_case aliases (MRI gem :snake_case naming) ----
   # The *_ffi.rb files carry static alias blocks for Spinel; derive the same
   # names at runtime here so gem-style snake_case code runs identically under
