@@ -53,10 +53,13 @@ end
 # `timeout` the program, not just Ruby's wait: a hung compiler must not hang
 # the gate. Array spawn, so no shell quoting anywhere; child stderr joins the
 # captured output so a build failure's own diagnosis is what gets reported.
+# -k 5 turns a TERM-ignoring hang (measured: one consumer run spun at 100%
+# CPU through `timeout`'s TERM and the matrix stalled on its pipe read) into a
+# bounded KILL, so a bad run FAILs this gate instead of wedging it.
 def run(*cmd, chdir: nil, timeout: 1_800, env: {})
   opts = { err: [:child, :out] }
   opts[:chdir] = chdir if chdir # opts chdir: nil raises TypeError, so omit it
-  out = IO.popen(env, ["timeout", timeout.to_s, *cmd], opts, &:read)
+  out = IO.popen(env, ["timeout", "-k", "5", timeout.to_s, *cmd], opts, &:read)
   [($?.success? rescue false), out]
 end
 
