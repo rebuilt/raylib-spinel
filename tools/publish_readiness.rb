@@ -261,7 +261,9 @@ if !FAST
     next [ok, out.lines.last(3).join.strip] unless ok
     ok, out = run(*xvfb, File.join(app, "build/bin/app"), chdir: app, timeout: 180)
     frames = out[/consumer: ran (\d+) frames/, 1]
-    [ok && !frames.nil?, "vendor/#{Dir.children(File.join(app, "vendor")).join("/")} built, ran #{frames} frames"]
+    [ok && !frames.nil?,
+     frames ? "vendor/#{Dir.children(File.join(app, "vendor")).join("/")} built, ran #{frames} frames" :
+     "vendor/ build ok; the run said: #{out.lines.last(3).join.strip}"]
   end
 
   check "the gem installs and answers require \"raylib-spinel\" under MRI" do
