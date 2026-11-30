@@ -11,7 +11,8 @@ Two kinds of file live here:
 
 Toolchain for every observation: `spinel 2026.09.12+10525 (8a51e2822)`
 (re-verified 2026-10-17; the drafts were first written against
-`+10301 (f90da21b9)`, installed 2026-10-16).
+`+10301 (f90da21b9)`, installed 2026-10-16). Issue-g is measured against the
+newer `spin 2026.10.25+3429 (6c2faa359)`, installed 2026-11-07.
 
 | file | subject | status |
 | --- | --- | --- |
@@ -22,6 +23,7 @@ Toolchain for every observation: `spinel 2026.09.12+10525 (8a51e2822)`
 | `issue-f-require-gate-builtin.md` | `--require-gate` refuses `require "rbconfig"` / `"rubygems"`, whose constants the compiler splices itself; any gated build that uses `optparse` fails | **filed**: https://github.com/matz/spinel/issues/9441 (2026-10-17) |
 | `require_gate_optapp/` | repro for issue-f: a two-file spin project whose only dependency is `optparse` | evidence; `spin build` refuses, `spinel bin/app.rb` compiles and runs |
 | `issue-a-block-param-native-method.md` | a Ruby method on a native class is unreachable from a block parameter | draft, **not filed** (undocumented layer; mechanism is documented design) |
+| `issue-g-top-level-include.md` | a bare call through a top-level `include` of the raylib surface refuses at analyze (`recv=-`, every arity) on `2026.10.25+3429`; the same include in a class and the receiver forms work; plain self-contained top-level includes work | draft, **not filed** (measured 2026-11-30; green on `2026.09.12+10525` per `build/test/gem_entry_test.out`, 2026-10-21) |
 | `a_native_class_methods/` | experiment: monkey-patched Ruby accessors on a `native_struct` class, 16 variants | evidence; **does not work** — see its README |
 | `../engine-limitations.md` | a Ruby writer on a native class breaks `self` in `:ptr` parameters; a union return poisons `:ptr` acceptance program-wide | internal notes, no filing |
 
