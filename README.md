@@ -82,7 +82,7 @@ no-ops.
 ```bash
 cd my_existing_game
 spin add raylib --git https://github.com/rebuilt/raylib-spinel
-spin run bin/my_game.rb   # `require "raylib"` resolves to this package
+spin run my_game          # `require "raylib"` resolves to this package
 ```
 
 ## Where libraylib comes from at run time
