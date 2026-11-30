@@ -1,4 +1,8 @@
-# raylib.rb — single loading point for `require "raylib"` (a spin feature).
+# raylib-spinel.rb — the package core behind both entry points.
+#
+# `require "raylib-spinel"` loads this file directly; raylib.rb — the
+# `require "raylib"` entry — requires it too and adds the Spinel-side
+# extras (the per-library loaders and the include-able instance methods).
 #
 # Under Spinel AOT the package's raylib_ffi.rb provides the FFI declarations and
 # the spinel-side object wrappers; the carried raylib_adapter.c (auto-compiled

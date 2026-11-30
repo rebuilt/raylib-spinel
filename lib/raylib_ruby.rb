@@ -71,6 +71,17 @@ module Raylib
     raise "Unknown OS: #{RUBY_PLATFORM}"
   end
 
+  # ---- load guard ----
+  # load_lib warns (it does not raise) when the native library cannot be
+  # opened. Without this guard the first symptom of a missing libOpenGL /
+  # X11 runtime is the NameError at the UpdateCamera alias far below, which
+  # names neither the library nor the reason.
+  unless Raylib.respond_to?(:InitWindow)
+    raise "raylib-spinel: raylib-bindings' libraylib did not attach (its " \
+          "load_lib printed the reason just above — typically a missing " \
+          "libOpenGL.so.0 / X11 runtime for the gem's prebuilt binary)"
+  end
+
   # ---- DrawTextInt (custom — adapter has rl_DrawTextInt, gem doesn't) ----
   def self.DrawTextInt(prefix, value, x, y, size, color)
     DrawText("#{prefix}#{value}", x, y, size, color)
