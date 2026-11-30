@@ -123,16 +123,16 @@ MRI while `require "raylib"` still resolves to `raylib-bindings`. Notes,
 never failures: no `origin`, a dirty tree, no xvfb. Wired into
 `tools/full_validation.sh` as its last section.
 
-## Publishing runbook (planned, NOT executed)
+## Publishing runbook
 
-Nothing below has been run. Every step is an external write and needs Nelson's
-explicit go (`AGENTS.md` §0). The `github.com/rebuilt/raylib-spinel` mirror
-exists (pushed 2026-11 from a pre-rewrite snapshot of this history: 144
-commits, no tags), but this checkout carries a rewritten history (150
-commits, same subjects, different hashes) and no `origin` configured — so
-route 1's real step is reconcile-and-tag, not create. `hello_raylib` still
-has no remote of its own. The `file://` URLs the matrix uses are what only
-`spin publish` refuses.
+Every step is an external write and needs Nelson's explicit go (`AGENTS.md`
+§0). **Routes 1 and 2 were executed on 2026-11-30 with that go**; route 3
+(the spin index) remains planned. State after execution: this checkout has
+`origin` (git@github.com:rebuilt/raylib-spinel.git), the rewritten `main`
+is force-pushed over the mirror's pre-rewrite snapshot, tag `v0.1.0` points
+at the tree the gem was built from, and `raylib-spinel 0.1.0` is on
+rubygems. `hello_raylib` still has no remote of its own. The `file://`
+URLs the matrix uses are what only `spin publish` refuses.
 
 **Step 0 — prerequisites (local, safe, run whenever):**
 
@@ -142,7 +142,8 @@ spin test                         # the package's own gate, also spin publish's
 git status --porcelain            # must be empty; spin publish refuses a dirty tree
 ```
 
-**Route 1 — own GitHub repo (the other two sit on it):**
+**Route 1 — own GitHub repo (the other two sit on it):** *executed
+2026-11-30.*
 
 ```bash
 git remote add origin git@github.com:rebuilt/raylib-spinel.git
@@ -157,9 +158,13 @@ spin build && ./build/bin/<app>   # on a headless box: xvfb-run -a
 The repo is already public, so the 2026-10-17 "cost" note is moot: the tree
 it mirrors is WIP material (`tools/repro/` is in it; dependency-free C, but
 development scaffolding), and `spin.toml`'s `exclude` already keeps that out
-of consumer builds.
+of consumer builds. Verified end to end: the consumer matrix ran from a
+clone over a git URL (all three consumption modes green, above), and a
+third-directory consumer over the real
+`https://github.com/rebuilt/raylib-spinel` URL built and ran after the
+force-push.
 
-**Route 2 — rubygems (the MRI channel):**
+**Route 2 — rubygems (the MRI channel):** *executed 2026-11-30.*
 
 ```bash
 gem build raylib_spinel.gemspec
@@ -168,9 +173,16 @@ gem push raylib-spinel-0.1.0.gem       # claims the name raylib-spinel; needs ru
 GEM_PATH=/tmp/gh:$(gem env path) ruby -e 'gem "raylib-spinel"; require "raylib-spinel"; p Raylib.respond_to?(:InitWindow)'
 ```
 
-`gem push` does not need the GitHub repo, but a gem without a homepage/repo to
-file against is a bad citizen; route 1 first. Retraction exists (`gem yank
-raylib-spinel -v 0.1.0`) but treat a pushed version as burned.
+Executed as planned, under the `dreamthingstrue` rubygems account:
+`Successfully registered gem: raylib-spinel (0.1.0)`. The verification
+above was run in its strongest form — `gem install raylib-spinel` from
+rubygems into a clean `GEM_HOME` (nothing else on `GEM_PATH`), which
+resolved and fetched the dependencies the way a stranger's install does
+(ffi 1.17.4, raylib-bindings 0.8.5), then `gem "raylib-spinel"` +
+`require "raylib-spinel"` attached the surface (`InitWindow` present, 1005
+constants) and `require "raylib"` still answered **raylib-bindings**.
+A pushed version is burned: retraction (`gem yank raylib-spinel -v 0.1.0`)
+hides but does not free it, so 0.1.0 is permanent.
 
 **Route 3 — spin index (claims the name `raylib` in matz's index):**
 
@@ -244,16 +256,17 @@ push, then push/publish the artifact.
    the story**: the MRI quickstart (the gem's bundled binaries auto-load via
    raylib_ruby.rb's absolute-path `load_lib`, so no system raylib at all) and
    the Spinel channel's unversioned-name rule above.
-6. **Publish gates.** `spin publish` needs `origin` (or `--repo`), HEAD pushed to
-   a remote branch, `spin test` green, and the index name: `raylib` was free in
-   the index when checked, and claiming it in matz's index is a naming decision,
-   so publishing is Nelson's call (also `AGENTS.md` §0). The GitHub mirror
-   exists but carries a pre-rewrite snapshot; the runbook's route 1 is
-   reconcile-and-tag. `spin test` is green on the current toolchain (2026-11-30,
-   7/7, after item 7's adaptation), `publish_readiness` is all-PASS inside the
-   devshell, the rubygems name `raylib-spinel` was free when checked
-   (2026-11-30), and as decided on 2026-10-17 nothing is published and the
-   runbook stays on the shelf until Nelson picks a route.
+6. **~~Publish gates~~ (routes 1 and 2 executed 2026-11-30, with Nelson's
+   go).** The GitHub mirror is reconciled (origin configured, rewritten
+   `main` force-pushed, `v0.1.0` tagged and pushed), `spin test` is green on
+   the current toolchain (7/7, after item 7's adaptation),
+   `publish_readiness` is all-PASS inside the devshell, and
+   **`raylib-spinel 0.1.0` is on rubygems** (pushed under the
+   `dreamthingstrue` account; verified from a clean `GEM_HOME` install, see
+   the runbook). What remains open is route 3: `spin publish` for the index
+   name `raylib` — free in the index when checked, and claiming it in
+   matz's index is a naming decision and Nelson's call (`AGENTS.md` §0);
+   retraction means asking matz to remove the entry.
 7. **spin 2026.10.25+3429 refuses a bare call through a top-level include.**
    Measured 2026-11-30: every receiverless call through `include Raylib` at
    top level refuses at analyze (`unsupported call ... recv=-`, any arity),
