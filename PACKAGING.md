@@ -1,8 +1,16 @@
 # Packaging and publishing `raylib-spinel`
 
 What it takes to hand this package to somebody who does not have our directory
-layout, measured on 2026-10-17 with `spinel 2026.09.12+10525`, `spin` (the
-`~/.local/lib/spinel/spin` install), gcc 13.3.0, Ubuntu.
+layout. Measured 2026-10-17 with `spinel 2026.09.12+10525`, `spin` (the
+`~/.local/lib/spinel/spin` install), gcc 13.3.0, Ubuntu; **re-measured
+2026-11-30, after this box moved to NixOS**, with `spin 2026.10.25+3429
+(6c2faa359)` [gcc 16.2.0 (nix)], ruby 4.0.9 (nix), from inside hello_raylib's
+devshell (`nix develop ../hello_raylib`) — that shell is now the environment
+the gates assume: it supplies pkg-config, the raylib headers and library the
+carried C needs, and the libOpenGL/X11 runtimes that raylib-bindings' prebuilt
+library dlopens. Bare-shell runs on this box fail those three needs, which is
+an environment fact, not a package defect; on a mainstream distro all three
+come with the ordinary packages.
 
 ## The two channels are different distributions
 
@@ -42,24 +50,52 @@ Results:
   `find_by_name` with an object whose `full_gem_path` is empty, which is safe
   because the path is only ever handed to `Raylib.load_lib`, our no-op. Re-measured:
   the preamble now runs (`consumer preamble: ran 4 frames`).
-* `raylib-spinel-0.1.0.gem` built and installed into a scratch `GEM_HOME` works
-  for `require "raylib-spinel"` under MRI (loads `raylib-bindings` by absolute
-  path, 1000 `Raylib` constants, `Raylib.InitWindow` attached). With both gems
-  installed, `require "raylib"` answers **`raylib-bindings`** even when ours is
-  the gem being activated: activating ours activates the dependency first, so
-  its `lib/` sits ahead of our `.` on `$LOAD_PATH`. That is the right outcome —
-  an MRI game gets the untouched gem API (`Raylib.load_lib` present, the
-  functions attached by the game's own `load_lib` call), and our helper layer
-  loads only through `require "raylib-spinel"`. It also means shipping
-  `raylib.rb` in the gem changes nothing for MRI users; that file matters where
-  name-based loading has no RubyGems competition (a checkout on the load path,
-  or spin's package dir), and there the delegation is the point.
-* Re-run against the committed state (`afbeec4`), from a clone with no build
-  output: the clone carries **zero `lib/*.o`** (so the carried C demonstrably
-  compiles from `.c` alone), the build prints **zero** "not named by [package]
-  sources" warnings, the app runs, and after `spin vendor` a rebuild from
-  `vendor/packages/raylib-0.1.0/` builds and runs identically. All three
-  consumption modes — git URL, spin's cache, `vendor/` — are green.
+* `raylib-spinel-0.1.0.gem` built and installed into a scratch `GEM_HOME`
+  works for `require "raylib-spinel"` under MRI (loads `raylib-bindings` by
+  absolute path, 1005 `Raylib` constants, `Raylib.InitWindow` attached —
+  re-measured 2026-11-30 against `raylib-bindings-0.8.5-x86_64-linux`). With
+  both gems installed, `require "raylib"` answers **`raylib-bindings`** even
+  when ours is the gem being activated: activating ours activates the
+  dependency first, so its `lib/` sits ahead of our `.` on `$LOAD_PATH`. That
+  is the right outcome — an MRI game gets the untouched gem API
+  (`Raylib.load_lib` present, the functions attached by the game's own
+  `load_lib` call), and our helper layer loads only through
+  `require "raylib-spinel"`. It also means shipping `raylib.rb` in the gem
+  changes nothing for MRI users; that file matters where name-based loading
+  has no RubyGems competition (a checkout on the load path, or spin's
+  package dir), and there the delegation is the point. `listen` is no longer
+  a runtime dependency (only the opt-in live-reload branch wants it), and the
+  probe needs raylib-bindings present in `GEM_PATH` plus the devshell's
+  `LD_LIBRARY_PATH` for the gem's prebuilt library — on a distro those are a
+  stock `gem install` and the stock OpenGL packages.
+* Re-run against the committed state on 2026-11-30 (post-NixOS migration; the
+  2026-10-17 state `afbeec4` was rewritten away when the repo's history was
+  recreated, so the GitHub mirror carries a pre-rewrite snapshot — see the
+  runbook), from a clone with no build output: the clone carries **zero
+  `lib/*.o`** (so the carried C demonstrably compiles from `.c` alone), the
+  build prints **zero** "not named by [package] sources" warnings, the app
+  runs, and after `spin vendor` a rebuild from `vendor/packages/raylib-0.1.0/`
+  builds and runs identically. All three consumption modes — git URL, spin's
+  cache, `vendor/` — are green. The carried C now resolves `<raylib.h>` the
+  portable way: `[native] pkg_config = ["raylib"]` feeds `pkg-config
+  --cflags raylib` into spin's carried-C compile (measured 2026-11-30: the
+  compile fails without it on a cc that does not search /usr/local/include —
+  the nix gcc does not, which is how the 2026-10-17 "the -I is inert"
+  conclusion below turned out to be one-box luck).
+* One consumer run in ten hung at 100% CPU through `timeout`'s TERM and
+  wedged the matrix on its pipe read (twice on 2026-11-30, different
+  sections, unreproducible when the same binary is run by hand; a GL/X
+  interaction on the live display is the unproven suspect). The matrix now
+  bounds a hung run with `timeout -k` and quotes the run output in the
+  failure note.
+* The carried C compiles under **bare gcc 16**: with the devshell's
+  `-Wno-error=incompatible-pointer-types` patch dropped
+  (`CC=cc`), the 2026-11-30 consumer build has no pointer-type errors —
+  commit `8f36b06` ("Fix the adapter's view return types and weak-symbol
+  externs", 2026-11-16) closed that divergence, and hello_raylib's flake
+  `CC` workaround is stale debt in that repo. The remaining diagnostics are
+  upstream raygui.h `-Wunused-result` warnings and the adapter's
+  intentional null-byte string literals; the program builds and runs.
 * `tools/repro/upstream/native_subclass_header_workaround/` was likewise
   re-verified *as an installed dependency* (see "Does this touch draft E?"
   below): pristine fails, workaround works, from `~/.cache/spin/packages/`.
@@ -78,42 +114,50 @@ ruby tools/publish_readiness.rb --keep   # leave the scratch tree for poking
 Static gates: the two channels agree on the version; `s.files` ships both
 entry points and no build output or dev tree; every `.c` in the tree is
 declared carried C or excluded (the invariant behind the consumer-build
-warnings). Matrix gates: fresh clone over a git URL builds and runs the
-gem-preamble game, `spin vendor` builds and runs from `vendor/`, and the
-installed gem answers `require "raylib-spinel"` under MRI while `require
-"raylib"` still resolves to `raylib-bindings`. Notes, never failures: no
-`origin`, a dirty tree, no xvfb. Wired into
+warnings); the manifest declares `[native] pkg_config` for the carried C's
+headers; no shipped `ffi_cflags` names a machine-local include while the
+`$ORIGIN/../raylib` rpath stays. Matrix gates: fresh clone over a git URL
+builds and runs the gem-preamble game, `spin vendor` builds and runs from
+`vendor/`, and the installed gem answers `require "raylib-spinel"` under
+MRI while `require "raylib"` still resolves to `raylib-bindings`. Notes,
+never failures: no `origin`, a dirty tree, no xvfb. Wired into
 `tools/full_validation.sh` as its last section.
 
 ## Publishing runbook (planned, NOT executed)
 
 Nothing below has been run. Every step is an external write and needs Nelson's
-explicit go (`AGENTS.md` §0). As of 2026-10-17 neither `raylib-spinel` nor
-`hello_raylib` has a git remote, which gates all three routes; that is why the
-spin cache test above used `file://` URLs, which only `publish` refuses.
+explicit go (`AGENTS.md` §0). The `github.com/rebuilt/raylib-spinel` mirror
+exists (pushed 2026-11 from a pre-rewrite snapshot of this history: 144
+commits, no tags), but this checkout carries a rewritten history (150
+commits, same subjects, different hashes) and no `origin` configured — so
+route 1's real step is reconcile-and-tag, not create. `hello_raylib` still
+has no remote of its own. The `file://` URLs the matrix uses are what only
+`spin publish` refuses.
 
 **Step 0 — prerequisites (local, safe, run whenever):**
 
 ```bash
-ruby tools/publish_readiness.rb   # must be all-PASS
+ruby tools/publish_readiness.rb   # must be all-PASS (run inside nix develop ../hello_raylib on this box)
 spin test                         # the package's own gate, also spin publish's
 git status --porcelain            # must be empty; spin publish refuses a dirty tree
 ```
 
-**Route 1 — own GitHub repo (the first real step; the other two sit on it):**
+**Route 1 — own GitHub repo (the other two sit on it):**
 
 ```bash
-gh repo create rebuilt/raylib-spinel --public --source . --push   # Nelson's account
+git remote add origin git@github.com:rebuilt/raylib-spinel.git
+git push --force origin main      # overwrite the pre-rewrite snapshot (Nelson's repo; the rewrite is local truth)
+git tag v0.1.0 && git push origin v0.1.0   # tag the tree the gem is built from
 # verify the published channel from a third directory:
 mkdir -p /tmp/v/bin && cd /tmp/v && spin init
 spin add raylib --git https://github.com/rebuilt/raylib-spinel
-spin build && xvfb-run -a ./build/bin/<app>
+spin build && ./build/bin/<app>   # on a headless box: xvfb-run -a
 ```
 
-Cost: a public repo of WIP material (`tools/repro/` is in it; it is
-dependency-free C, but it is development scaffolding). Mitigation if that
-stays: a publish branch or subtree with only `lib/`, the entry points,
-`spin.toml`, README, LICENSE.
+The repo is already public, so the 2026-10-17 "cost" note is moot: the tree
+it mirrors is WIP material (`tools/repro/` is in it; dependency-free C, but
+development scaffolding), and `spin.toml`'s `exclude` already keeps that out
+of consumer builds.
 
 **Route 2 — rubygems (the MRI channel):**
 
@@ -148,9 +192,11 @@ push, then push/publish the artifact.
    `s.files`, and the eight `lib/*.o` build artifacts were in it. The gemspec
    now names `lib/**/*.{rb,h}` plus the entry points, and describes what each
    channel consumes.
-2. **`lib/*.o` are tracked in git.** Build output of the committed `.c` files:
-   8 stale binaries on every clone, and they were about to ship in the gem.
-   Untracked; the Makefile and spin both compile them.
+2. **~~`lib/*.o` are tracked in git~~ (fixed).** Build output of the committed
+   `.c` files: 8 stale binaries on every clone, and they were about to ship in
+   the gem. Untracked — `git ls-files 'lib/*.o'` is empty, and the 2026-11-30
+   clone measure above carries the zero-object check. The Makefile and spin
+   both compile them.
 3. **~~`tools/` and `reference/` ride with every clone~~ (fixed).** spin walks
    the package for carried C and warned about the repro programs it found —
    `spin: raylib/tools/repro/upstream/native_subclass_header/thing.c is not
@@ -159,51 +205,70 @@ push, then push/publish the artifact.
    "reference"]` (globs pruned before the sweep, `spinel/tools/spin.rb`,
    `native_excludes`); re-measured with the older installed spin (+9071): zero
    warnings, program still builds and runs.
-4. **`-I/usr/local/include` in `lib/raylib_ffi.rb`'s `ffi_cflags`** is the one
-   place the package names a machine layout — and, measured, it is not even the
-   flag that decides the include path. spin compiles carried C *itself*
-   (`tools/spin.rb`, `native_objs_for`: `cc -O2 <pkg-config flags> -c x.c
-   -I<package dir> -I<spinel headers>`); "the compiler itself never touches
-   package C", so `ffi_cflags` reaches only the *program's* compile+link. That
-   leaves the `-I` with nothing to do (the generated TU includes no raylib
-   header), while the `-Wl,-rpath,'$ORIGIN/../raylib'` beside it is
-   load-bearing — `spin` cannot pass link flags, so that rpath is how `spin run`
-   finds the vendored libraylib (`AGENTS.md` §K). Keep the rpath, drop the `-I`.
-   spin's portable mechanism for headers is `[native] pkg_config = ["raylib"]`,
-   whose flags *do* reach the carried-C compile. Deliberately not used here:
-   this box has two `raylib.pc` files that disagree with each other and with
-   their own headers — `pkg-config` answers `~/.local` (`Version: 6.2.0`, 6.2
-   headers) while `/usr/local`'s claims `6.0.0` under 6.1-dev headers — and the
-   `hello_raylib` Makefile compiles the same adapters against `/usr/local`, so a
-   `[native]` entry would let `PKG_CONFIG_PATH` decide which of the two build
-   paths gets which headers. It
-   is the right default for a package with one raylib to talk to.
-5. **libraylib at runtime** is the first thing a new consumer hits, and the rule
-   is narrower than "install raylib". `ffi_lib "raylib"` (spinel's
-   `packages/ffi/ffi.rb`) dlopens the candidates `raylib` and `libraylib.so` —
-   the *unversioned* name, which a runtime-only install does not ship
-   (`libraylib.so.600` alone is never found) — and only then falls back to
-   probing `libraylib.so` in `/usr/lib`, `/usr/local/lib`, `/opt/local/lib`,
-   `/opt/homebrew/lib`. So: a source `make install` works (it puts
-   `libraylib.so` into `/usr/local/lib`), a runtime-only package does not, and
-   the rpath above is the vendoring hook — put a `libraylib.so` in a `raylib/`
-   sibling of the binary's directory, which is how `hello_raylib` ships the
-   `raylib-bindings` gem's known-good build. On this box `LD_LIBRARY_PATH` puts
-   `~/.local/lib` first, which ships both `libraylib.so` (a 6.2 build since
-   2026-10-17) and `libraylib.so.600` — today a complete 6.1-dev build, but an
-   incomplete one occupied that slot when the `AGENTS.md` §K weak-symbol story
-   happened. `hello_raylib/tools/raylib_versions.rb` reports which file wins
-   per build path. The
-   README says none of this yet.
+4. **~~`-I/usr/local/include` in the generated `*_ffi.rb` files'
+   `ffi_cflags`~~ (fixed 2026-11-30).** The 2026-10-17 story was half right:
+   spin compiles carried C *itself* (`tools/spin.rb`, `native_objs_for`:
+   `cc -O2 <pkg-config flags> -c x.c -I<package dir> -I<spinel headers>`), so
+   `ffi_cflags` reaches only the *program's* compile+link, and the `-I` did
+   nothing there (the generated TU includes no raylib header). What it hid:
+   the carried-C compile had **no declared raylib.h path at all**, and passed
+   only because gcc 13 searched `/usr/local/include` by default. This box's
+   nix gcc searches no such path, and the 2026-11-30 consumer matrix died at
+   `fatal error: raylib.h: No such file or directory` — the package was never
+   portable, only lucky. Fixed both ways: `[native] pkg_config = ["raylib"]`
+   declares the headers for the carried-C compile (the 2026-10-17 objection
+   — two `raylib.pc` files disagreeing on the Ubuntu box — died with that
+   box; a consumer's own pkg-config answers, and spin warns and continues
+   where pkg-config does not know raylib), and the `-I` is gone from all six
+   generated `*_ffi.rb` files while the load-bearing
+   `-Wl,-rpath,'$ORIGIN/../raylib'` stays (`AGENTS.md` §K: spin cannot pass
+   link flags, so that rpath is how `spin run` finds the vendored libraylib).
+   The empty `ffi_cflags ""` lines stay because the generators anchor their
+   splice on one being present, and `publish_readiness` gates both halves
+   (pkg_config declared; no machine-local `-I`; rpath intact).
+5. **~~libraylib at runtime~~ (documented; the measurement stays).** The first
+   thing a new consumer hits, and the rule is narrower than "install raylib":
+   `ffi_lib "raylib"` (spinel's `packages/ffi/ffi.rb`) dlopens the candidates
+   `raylib` and `libraylib.so` — the *unversioned* name, which a runtime-only
+   install does not ship (`libraylib.so.600` alone is never found) — and only
+   then falls back to probing `libraylib.so` in `/usr/lib`, `/usr/local/lib`,
+   `/opt/local/lib`, `/opt/homebrew/lib`. So: a source `make install` works
+   (it puts `libraylib.so` into `/usr/local/lib`), a runtime-only package does
+   not, and the rpath above is the vendoring hook — put a `libraylib.so` in a
+   `raylib/` sibling of the binary's directory, which is how `hello_raylib`
+   ships the `raylib-bindings` gem's known-good build. (2026-11-30: the
+   `~/.local` and `/usr/local` installs are gone with the Ubuntu box; nix's
+   raylib ships the unversioned `libraylib.so`, and the devshell's
+   `LD_LIBRARY_PATH` carries it — `hello_raylib/tools/raylib_versions.rb`
+   still reports which file wins per build path.) **The README now documents
+   the story**: the MRI quickstart (the gem's bundled binaries auto-load via
+   raylib_ruby.rb's absolute-path `load_lib`, so no system raylib at all) and
+   the Spinel channel's unversioned-name rule above.
 6. **Publish gates.** `spin publish` needs `origin` (or `--repo`), HEAD pushed to
-   a remote branch, `spin test` green, and the index name: `raylib` is free in
-   the index today, and claiming it in matz's index is a naming decision, so
-   publishing is Nelson's call (also `AGENTS.md` §0). **Neither
-   `raylib-spinel` nor `hello_raylib` has a git remote at all** — so the first
-   real step is a repo of ours, not the index: a `--git` dependency consumes any
-   pushed repo, and needs nothing from matz. The exact commands per route are in
-   the runbook above; as decided on 2026-10-17, nothing is published and the
+   a remote branch, `spin test` green, and the index name: `raylib` was free in
+   the index when checked, and claiming it in matz's index is a naming decision,
+   so publishing is Nelson's call (also `AGENTS.md` §0). The GitHub mirror
+   exists but carries a pre-rewrite snapshot; the runbook's route 1 is
+   reconcile-and-tag. `spin test` is green on the current toolchain (2026-11-30,
+   7/7, after item 7's adaptation), `publish_readiness` is all-PASS inside the
+   devshell, the rubygems name `raylib-spinel` was free when checked
+   (2026-11-30), and as decided on 2026-10-17 nothing is published and the
    runbook stays on the shelf until Nelson picks a route.
+7. **spin 2026.10.25+3429 refuses a bare call through a top-level include.**
+   Measured 2026-11-30: every receiverless call through `include Raylib` at
+   top level refuses at analyze (`unsupported call ... recv=-`, any arity),
+   while the same include inside a class dispatches and the receiver forms
+   work; plain self-contained top-level includes (one module, two levels,
+   module-method-plus-instance-method) all still compile, so the trigger
+   needs this package's surface scale. Green on `2026.09.12+10525`
+   (`build/test/gem_entry_test.out`, 2026-10-21). `test/gem_entry_test.rb` now
+   exercises its bare-call shapes through a class include (same printed
+   output, so the differential oracle is unchanged) and the divergence draft
+   is `tools/repro/upstream/issue-g-top-level-include.md` — not filed, per
+   §0. Fallout beyond this package: every top-level `include Raylib` scene in
+   `../hello_raylib/bin/scenes/` will not compile on this toolchain, and the
+   corpus/full-validation runs that compile them are blocked on the same
+   upstream fix (or a scene-side move to class includes).
 
 ## Does this touch draft E?
 
