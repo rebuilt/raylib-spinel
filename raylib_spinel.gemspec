@@ -34,12 +34,21 @@ Gem::Specification.new do |s|
   ]
   s.require_paths = ["."]
 
-  s.homepage = "https://rubygems.org/gems/raylib-spinel"
+  s.homepage = "https://github.com/rebuilt/raylib-spinel"
+  s.metadata = {
+    "homepage_uri"    => s.homepage,
+    "source_code_uri" => s.homepage,
+    "bug_tracker_uri" => s.homepage + "/issues"
+  }
   s.license  = "Zlib"
   # The floor the dependencies already impose (raylib-bindings >= 3.0.0, ffi
   # >= 3.0); the MRI side of this package uses nothing newer.
   s.required_ruby_version = ">= 3.0"
 
   s.add_dependency "raylib-bindings", ">= 0.8.4"
-  s.add_dependency "listen"
+  # listen and debug are deliberately not runtime dependencies: they serve
+  # only the opt-in live-reload branch in lib/raylib_ruby.rb, which runs when
+  # the program sets $live_reload_game_lib before the require. Live-reload
+  # users gem-install listen (and debug) themselves; no other MRI install
+  # should have to drag rb-inotify/rb-fsevent along.
 end
