@@ -13,7 +13,11 @@
 
 module Raylib
   ffi_lib "raylib"
-  ffi_cflags "-I/usr/local/include"
+  # No flags of our own: this TU includes no raylib-family header, and the
+  # carried C gets its include paths from [native] pkg_config in spin.toml.
+  # The (empty) line stays because the generators anchor their splice on a
+  # `ffi_cflags "..."` line being present (tools/generate_raymath.py).
+  ffi_cflags ""
 
 # ====== generated: complete raymath API surface ======
   ffi_func :rl_Vector2Zero, [:ptr], :void

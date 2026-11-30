@@ -4,14 +4,17 @@
 
 module Raylib
   ffi_lib "raylib"
-  # -I/usr/local/include keeps the adapter's raylib.h include resolving.
   # -Wl,-rpath,'$ORIGIN/../raylib' makes the produced binary (build/bin/<target>)
   # prefer the known-good raylib-bindings gem lib that the Makefile vendors at
   # build/raylib. Without it the loader falls back to /usr/local/lib's raylib,
   # whose LoadRenderTexture creates an incomplete FBO (black render textures).
   # Single quotes are required so the shell preserves $ORIGIN for the linker;
   # spinel appends ffi_cflags verbatim to the single compile+link cc invocation.
-  ffi_cflags "-I/usr/local/include -Wl,-rpath,'$ORIGIN/../raylib'"
+  # (A -I for a machine-local raylib used to sit here; it named one box's
+  # layout and never reached the compile that needs it: the carried C is
+  # compiled by spin with the flags from [native] pkg_config in spin.toml,
+  # and this TU includes no raylib header. Measured in PACKAGING.md item 4.)
+  ffi_cflags "-Wl,-rpath,'$ORIGIN/../raylib'"
 
 # ====== generated: complete raylib API surface ======
   ffi_func :rl_LoadFileData, [:str, :ptr], :ptr

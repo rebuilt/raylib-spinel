@@ -9,3 +9,13 @@ sources = ["lib/raylib_adapter.c", "lib/raymath_adapter.c", "lib/rlgl_adapter.c"
 # depends on us). Globs are relative to the package root; naming a directory
 # prunes its subtree (spinel tools/spin.rb, native_excludes).
 exclude = ["tools", "reference"]
+
+[native]
+# The carried C includes <raylib.h> & co, and spin compiles that C itself; the
+# flags from `pkg-config --cflags raylib` are the one mechanism that reaches
+# that compile (ffi_cflags reach only the program's own compile+link, whose
+# TU includes no raylib header). Consumers whose pkg-config does not know
+# raylib get a warning and compile without the flags -- their raylib headers
+# must then be on the compiler's default include path, which is where a
+# distro raylib-dev package puts them.
+pkg_config = ["raylib"]

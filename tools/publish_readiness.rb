@@ -18,9 +18,11 @@
 # Gates (a FAIL here is a packaging regression): the two channels agree on the
 # version; `s.files` ships no build output and does ship both entry points;
 # every .c in the tree is either declared carried C or excluded from spin's
-# sweep; a fresh clone builds from a git URL and runs — including the
-# raylib-bindings preamble (`Gem::Specification.find_by_name` +
-# `Raylib.load_lib`); `spin vendor` builds and runs from vendor/; the
+# sweep; spin.toml declares [native] pkg_config for the carried C's headers,
+# and no shipped ffi_cflags names a machine-local include while the
+# $ORIGIN/../raylib rpath stays; a fresh clone builds from a git URL and runs
+# — including the raylib-bindings preamble (`Gem::Specification.find_by_name`
+# + `Raylib.load_lib`); `spin vendor` builds and runs from vendor/; the
 # installed gem answers `require "raylib-spinel"` under MRI, and `require
 # "raylib"` still answers raylib-bindings there (our entry must not shadow the
 # real gem; see PACKAGING.md).
@@ -166,6 +168,37 @@ end
 check "spin manifest is publish-shaped" do
   ok = !manifest[:name].to_s.empty? && !manifest[:version].to_s.empty?
   [ok, "#{manifest[:name]} #{manifest[:version]}"]
+end
+
+# The carried C includes <raylib.h>; spin compiles it with the flags this
+# entry feeds the compile. Without it a consumer's build resolves headers
+# only by compiler-default luck (the failure that broke the 2026-11 matrix:
+# `fatal error: raylib.h: No such file or directory`).
+check "carried C declares its header path (spin pkg_config)" do
+  txt = File.read(File.join(ROOT, "spin.toml"))
+  ok = txt.match?(/^\[native\]/) && txt.match?(/^pkg_config\s*=\s*\[\s*"raylib"\s*\]/)
+  [ok, ok ? 'pkg_config = ["raylib"]' :
+   "no [native] pkg_config for raylib — a consumer's carried-C compile has no declared path to raylib.h"]
+end
+
+# The ffi_cflags lines reach only the program's compile+link; a machine-local
+# -I there names one box's layout and never reaches the compile that needs
+# it. The rpath beside it IS load-bearing (spin run's vendored-lib hook), so
+# its loss is the other half of this gate.
+check "shipped ffi_cflags name no machine layout, rpath intact" do
+  bad = spec.files.grep(/\.rb\z/).select do |f|
+    File.read(File.join(ROOT, f)).match?(/^\s*ffi_cflags\s+"[^"]*-I\/usr\/local/)
+  end
+  rpath = File.read(File.join(ROOT, "lib", "raylib_ffi.rb"))
+                 .include?(%q{-Wl,-rpath,'$ORIGIN/../raylib'})
+  note = if bad.empty? && rpath
+           "clean flags, rpath present"
+         elsif !rpath
+           "lib/raylib_ffi.rb lost the $ORIGIN/../raylib rpath (spin run's vendored-lib hook)"
+         else
+           "machine-local -I in #{bad.inspect}"
+         end
+  [bad.empty? && rpath, note]
 end
 
 check "git remote exists (publishing prerequisite)", false do

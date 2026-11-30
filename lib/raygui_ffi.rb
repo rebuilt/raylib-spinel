@@ -15,7 +15,12 @@ module Raylib
     1
   end
   ffi_lib "raylib"
-  ffi_cflags "-I/usr/local/include"
+  # No flags of our own: this TU includes no raylib-family header, and the
+  # carried C gets its include paths from [native] pkg_config in spin.toml.
+  # The (empty) line stays so this file keeps the same anchor shape as the
+  # other *_ffi.rb files (the generators splice against a
+  # `ffi_cflags "..."` line being present).
+  ffi_cflags ""
 
   # Global state
   ffi_func :rl_GuiLock, [], :void

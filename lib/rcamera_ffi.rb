@@ -13,7 +13,11 @@
 # allocate the out-param (a native Vector3/Matrix) and return it.
 
 module Raylib
-  ffi_cflags "-I/usr/local/include"
+  # No flags of our own: this TU includes no raylib-family header, and the
+  # carried C gets its include paths from [native] pkg_config in spin.toml.
+  # The (empty) line stays because the generators anchor their splice on a
+  # `ffi_cflags "..."` line being present (tools/generate_rcamera.py).
+  ffi_cflags ""
 
 # ====== generated: complete rcamera API surface ======
   ffi_func :rl_GetCameraForward, [:ptr, :ptr], :void
